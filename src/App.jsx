@@ -651,7 +651,7 @@ function Main({ session }) {
   // Mês usado ao criar um lançamento novo pela tabela (no modo período, o mês do "De").
   const addMonth = range ? monthOf(range.from) : month
   // Saldo real independe do período: sempre o que já foi pago/recebido (mesma regra do modo mês).
-  const realNow = summarize(view, settings, curMonth).current
+  const realNow = summarize(view, settings, month ?? curMonth).current
   // Ações que gravam a linha de volta recebem a versão crua (sem os campos calculados).
   const raw = (fn) => (r) => fn(rows.find((x) => x.id === r.id))
   const incomes = list.filter((r) => r.type === 'income')
