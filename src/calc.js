@@ -47,3 +47,27 @@ export function summarize(allRows, settings, month) {
 
   return { income, expense, paidExpense, pendingExpense, receivedIncome, planned, projected, current, carry, result: income - expense }
 }
+
+// Mesmas regras de summarize, mas sobre um intervalo de datas [from, to] (inclusivo, YYYY-MM-DD).
+// `projectedEnd` é o saldo previsto no fim do período; `gap` < 0 indica quanto falta de saldo/renda.
+export function summarizeRange(allRows, settings, from, to) {
+  const all = allRows.filter((t) => t.method !== 'Vale iFood')
+  const od = settings.opening_date
+  const ob = Number(settings.opening_balance || 0)
+  const counted = all.filter((t) => t.date >= od)
+
+  const inRange = counted.filter((t) => t.date >= from && t.date <= to)
+  const sum = (arr, f) => arr.reduce((s, t) => s + (f(t) ? Number(t.amount) : 0), 0)
+
+  const income = sum(inRange, (t) => t.type === 'income')
+  const expense = sum(inRange, (t) => t.type === 'expense')
+  const paidExpense = sum(inRange, (t) => t.type === 'expense' && t.status === 'paid')
+  const pendingExpense = expense - paidExpense
+  const receivedIncome = sum(inRange, (t) => t.type === 'income' && t.status === 'paid')
+  const planned = sum(inRange, (t) => t.type === 'expense' && t.planned)
+
+  const start = ob + counted.filter((t) => t.date < from).reduce((s, t) => s + signed(t), 0)
+  const projectedEnd = start + income - expense
+
+  return { income, expense, paidExpense, pendingExpense, receivedIncome, planned, start, projectedEnd, gap: projectedEnd, result: income - expense }
+}

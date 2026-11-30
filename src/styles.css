@@ -169,6 +169,13 @@ pre { background: var(--bg); padding: 10px; border-radius: 8px; overflow-x: auto
 .segmented button { border: none; background: none; color: var(--txt); padding: 8px 12px; cursor: pointer; font-size: .85rem; }
 .segmented button + button { border-left: 1px solid var(--line); }
 .segmented button.on { background: var(--primary); color: #fff; }
+.period-bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 10px; font-size: .85rem; color: var(--muted); }
+.period-bar label { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; }
+.period-bar input[type=date] { width: auto; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--txt); font: inherit; }
+.period-bar .chip.clear { border-style: dashed; color: var(--muted); }
+.period-bar .chips { flex: 1 1 100%; }
+.period-bar .chip { padding: 6px 10px; font-size: .82rem; }
+.period-bar .hint { flex: 1 1 100%; }
 
 /* ───────── Selos ───────── */
 .badge { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: .72rem; font-weight: 600;

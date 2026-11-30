@@ -3,7 +3,7 @@ import { Wallet, Pencil, Trash2, Plus, Copy, Repeat, Search, Wand2, Check, Alert
 import { THEMES, useTheme } from './theme.js'
 import { supabase, configured } from './supabase.js'
 import { CATEGORIES, METHODS } from './constants.js'
-import { brl, monthOf, monthLabel, monthShort, nextMonth, fmtDay, summarize } from './calc.js'
+import { brl, monthOf, monthLabel, monthShort, nextMonth, fmtDay, summarize, summarizeRange } from './calc.js'
 import {
   buildInstallments, stripInstallmentSuffix, splitCents, recurrenceMonths, recurrenceRow,
   missingRecurring, monthAdd, dateInMonth, addMonths, addDays, dueSoon, openBillDue, withPlanned, repeatSet, editChanges, applyRepeat, dueLevel, planConversion, looseToInstallments, looseToRecurring, fixedFromRow, resizeInstallments, round2,
@@ -43,6 +43,21 @@ const readMonth = (uid) => {
     return /^\d{4}-\d{2}$/.test(m || '') ? m : null
   } catch { return null }
 }
+// Período personalizado (De/Até), guardado só se o usuário estiver nesse modo.
+const rangeKey = (uid) => `pf.range:${uid}`
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const readRange = (uid) => {
+  try {
+    const r = JSON.parse(localStorage.getItem(rangeKey(uid)) || 'null')
+    return r && DATE_RE.test(r.from) && DATE_RE.test(r.to) ? r : null
+  } catch { return null }
+}
+const shiftDays = (d, n) => {
+  const x = new Date(`${d}T12:00:00`)
+  x.setDate(x.getDate() + n)
+  return x.toISOString().slice(0, 10)
+}
+const monthEnd = (m) => `${m}-${String(new Date(Number(m.slice(0, 4)), Number(m.slice(5)), 0).getDate()).padStart(2, '0')}`
 
 // Erro do Supabase vira exceção, para as operações em várias etapas.
 const q = async (p) => {
@@ -172,6 +187,7 @@ function Main({ session }) {
   const [toast, setToast] = useState(null)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [range, setRange] = useState(() => readRange(uid)) // null = por mês; { from, to } = por período
   const [options, setOptions] = useState([]) // categorias e formas criadas pelo usuário
   const [error, setError] = useState('')
 
@@ -205,6 +221,13 @@ function Main({ session }) {
   useEffect(() => {
     if (month) try { localStorage.setItem(monthKey(uid), month) } catch { /* só não lembra a aba */ }
   }, [month, uid])
+
+  useEffect(() => {
+    try {
+      if (range) localStorage.setItem(rangeKey(uid), JSON.stringify(range))
+      else localStorage.removeItem(rangeKey(uid))
+    } catch { /* só não lembra o período */ }
+  }, [range, uid])
 
   const curMonth = today().slice(0, 7)
   const months = useMemo(() => {
@@ -618,12 +641,17 @@ function Main({ session }) {
 
   if (loading) return <div className="center">Carregando…</div>
 
-  const sum = month ? summarize(view, settings, month) : null
+  const sum = range ? summarizeRange(view, settings, range.from, range.to) : month ? summarize(view, settings, month) : null
   const nq = norm(search.trim())
   const visible = (r) =>
     (statusFilter === 'all' || r.status === statusFilter) &&
     (!nq || norm(`${r.description} ${r.category} ${r.method} ${r.notes}`).includes(nq))
-  const list = view.filter((r) => monthOf(r.date) === month && visible(r))
+  const inScope = (r) => (range ? r.date >= range.from && r.date <= range.to : monthOf(r.date) === month)
+  const list = view.filter((r) => inScope(r) && visible(r))
+  // Mês usado ao criar um lançamento novo pela tabela (no modo período, o mês do "De").
+  const addMonth = range ? monthOf(range.from) : month
+  // Saldo real independe do período: sempre o que já foi pago/recebido (mesma regra do modo mês).
+  const realNow = summarize(view, settings, curMonth).current
   // Ações que gravam a linha de volta recebem a versão crua (sem os campos calculados).
   const raw = (fn) => (r) => fn(rows.find((x) => x.id === r.id))
   const incomes = list.filter((r) => r.type === 'income')
@@ -669,26 +697,52 @@ function Main({ session }) {
       {sum && (
         <>
           <div className="month-head">
-            <h2>{monthLabel(month)}</h2>
-            <button className="icon danger" onClick={askDeleteMonth} title="Excluir mês" aria-label="Excluir mês"><Trash2 size={16} /></button>
+            <h2>{range ? `De ${fmtDay(range.from)} até ${fmtDay(range.to)}` : monthLabel(month)}</h2>
+            {!range && <button className="icon danger" onClick={askDeleteMonth} title="Excluir mês" aria-label="Excluir mês"><Trash2 size={16} /></button>}
           </div>
-          <section className="cards hero">
-            <Stat hero label="Resultado do mês" value={sum.result} tone={sum.result >= 0 ? 'pos' : 'neg'}
-              sub={sum.planned > 0 ? `Receitas − despesas · inclui ${brl(sum.planned)} planejado` : 'Receitas − despesas deste mês'} />
-            <Stat hero label="Saldo no fim do mês (previsto)" value={sum.projected} tone={sum.projected >= 0 ? 'pos' : 'neg'} strong
-              sub="Saldo que veio + resultado do mês" />
-          </section>
-          <section className="cards compact">
-            <Stat label="Saldo que veio" value={sum.carry} />
-            <Stat label="Receitas" value={sum.income} tone="pos" sub={`Recebido ${brl(sum.receivedIncome)}`} />
-            <Stat label="Despesas" value={sum.expense} tone="neg" sub={`Pago ${brl(sum.paidExpense)} · Falta ${brl(sum.pendingExpense)}`} />
-            <Stat label="Saldo real hoje" value={sum.current} sub="Só o que já foi pago/recebido" />
-          </section>
+          {range ? (
+            <>
+              <section className="cards hero">
+                <Stat hero label={`Saldo previsto em ${fmtDay(range.to)}`} value={sum.projectedEnd} tone={sum.projectedEnd >= 0 ? 'pos' : 'neg'} strong
+                  sub="Saldo inicial + receitas − despesas até essa data" />
+                <Stat hero label={sum.gap < 0 ? 'Falta para cobrir as despesas' : 'Sobra no período'} value={Math.abs(sum.gap)} tone={sum.gap < 0 ? 'neg' : 'pos'}
+                  sub={sum.gap < 0 ? 'Precisa de mais saldo ou renda até essa data' : 'O saldo cobre tudo até essa data'} />
+              </section>
+              <section className="cards compact">
+                <Stat label="Saldo no início" value={sum.start} sub={`Em ${fmtDay(range.from)}`} />
+                <Stat label="Receitas" value={sum.income} tone="pos" sub={`Recebido ${brl(sum.receivedIncome)}`} />
+                <Stat label="Despesas" value={sum.expense} tone="neg" sub={`Pago ${brl(sum.paidExpense)} · Falta ${brl(sum.pendingExpense)}`} />
+                <Stat label="Ainda a pagar" value={sum.pendingExpense} tone="neg" sub="Despesas pendentes no período" />
+                <Stat label="Saldo real hoje" value={realNow} sub="Só o que já foi pago/recebido" />
+              </section>
+            </>
+          ) : (
+            <>
+              <section className="cards hero">
+                <Stat hero label="Resultado do mês" value={sum.result} tone={sum.result >= 0 ? 'pos' : 'neg'}
+                  sub={sum.planned > 0 ? `Receitas − despesas · inclui ${brl(sum.planned)} planejado` : 'Receitas − despesas deste mês'} />
+                <Stat hero label="Saldo no fim do mês (previsto)" value={sum.projected} tone={sum.projected >= 0 ? 'pos' : 'neg'} strong
+                  sub="Saldo que veio + resultado do mês" />
+              </section>
+              <section className="cards compact">
+                <Stat label="Saldo que veio" value={sum.carry} />
+                <Stat label="Receitas" value={sum.income} tone="pos" sub={`Recebido ${brl(sum.receivedIncome)}`} />
+                <Stat label="Despesas" value={sum.expense} tone="neg" sub={`Pago ${brl(sum.paidExpense)} · Falta ${brl(sum.pendingExpense)}`} />
+                <Stat label="Saldo real hoje" value={sum.current} sub="Só o que já foi pago/recebido" />
+              </section>
+            </>
+          )}
 
           <div className="toolbar">
+            <div className="segmented" role="group" aria-label="Modo de visualização">
+              {[['month', 'Mês'], ['range', 'Período']].map(([v, l]) => (
+                <button key={v} className={(v === 'range') === Boolean(range) ? 'on' : ''}
+                  onClick={() => setRange(v === 'month' ? null : range || { from: today(), to: monthEnd(curMonth) })}>{l}</button>
+              ))}
+            </div>
             <label className="search">
               <Search size={16} />
-              <input type="search" placeholder="Buscar no mês…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar" />
+              <input type="search" placeholder={range ? 'Buscar no período…' : 'Buscar no mês…'} value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar" />
             </label>
             <div className="segmented" role="group" aria-label="Filtrar por status">
               {[['all', 'Todos'], ['pending', 'Pendentes'], ['paid', 'Pagos']].map(([v, l]) => (
@@ -697,10 +751,24 @@ function Main({ session }) {
             </div>
           </div>
 
+          {range && (
+            <div className="period-bar">
+              <label>De <input type="date" value={range.from} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
+              <label>Até <input type="date" value={range.to} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
+              <div className="chips">
+                <button className="chip" onClick={() => setRange({ from: today(), to: monthEnd(curMonth) })}>Hoje → fim do mês</button>
+                <button className="chip" onClick={() => setRange({ from: today(), to: shiftDays(today(), 30) })}>Próximos 30 dias</button>
+                <button className="chip" onClick={() => setRange({ from: today(), to: shiftDays(today(), 60) })}>Próximos 60 dias</button>
+                <button className="chip clear" onClick={() => setRange(null)}>Limpar datas</button>
+              </div>
+              {range.from > range.to && <p className="hint neg">A data final precisa ser igual ou depois da inicial.</p>}
+            </div>
+          )}
+
           <Table title="Receitas" rows={incomes} onToggle={togglePaid} onEdit={setEditing} onDelete={raw(askDelete)} onDuplicate={duplicate}
-            onToggleFixed={needsMigration ? null : raw(toggleFixed)} onTogglePlanned={togglePlanned} onAdd={() => setEditing(blank(month, 'income'))} />
+            onToggleFixed={needsMigration ? null : raw(toggleFixed)} onTogglePlanned={togglePlanned} onAdd={() => setEditing(blank(addMonth, 'income'))} />
           <Table title="Despesas" rows={expenses} onToggle={togglePaid} onEdit={setEditing} onDelete={raw(askDelete)} onDuplicate={duplicate}
-            onToggleFixed={needsMigration ? null : raw(toggleFixed)} onTogglePlanned={togglePlanned} onAdd={() => setEditing(blank(month, 'expense'))} />
+            onToggleFixed={needsMigration ? null : raw(toggleFixed)} onTogglePlanned={togglePlanned} onAdd={() => setEditing(blank(addMonth, 'expense'))} />
         </>
       )}
 
