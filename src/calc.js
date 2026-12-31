@@ -1,7 +1,10 @@
-import { monthAdd } from './plan.js'
+import { monthAdd, round2 } from './plan.js'
 
 export const brl = (n) =>
   Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
+// Data de hoje (YYYY-MM-DD) no horário de Brasília; toISOString() daria o dia seguinte à noite (UTC).
+export const todayBR = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(now)
 
 export const monthOf = (date) => date.slice(0, 7)
 
@@ -18,6 +21,11 @@ export const nextMonth = (m) => monthAdd(m, 1)
 export const fmtDay = (date) => date.split('-').reverse().slice(0, 2).join('/')
 
 const signed = (t) => (t.type === 'income' ? 1 : -1) * Number(t.amount)
+// Separa o que já entrou/saiu da conta (`real`) do que ficou pendente (`overdue`, receitas − despesas).
+const splitPaid = (rows, ob) => ({
+  real: ob + rows.filter((t) => t.status === 'paid').reduce((s, t) => s + signed(t), 0),
+  overdue: round2(rows.filter((t) => t.status !== 'paid').reduce((s, t) => s + signed(t), 0)),
+})
 
 // Só entram no saldo os lançamentos a partir da data do saldo inicial.
 export function summarize(allRows, settings, month) {
@@ -42,10 +50,10 @@ export function summarize(allRows, settings, month) {
   const projected = ob + upTo.reduce((s, t) => s + signed(t), 0)
   const current = ob + upTo.filter((t) => t.status === 'paid').reduce((s, t) => s + signed(t), 0)
 
-  const before = counted.filter((t) => monthOf(t.date) < month)
-  const carry = ob + before.reduce((s, t) => s + signed(t), 0)
+  // Saldo que veio = saldo real dos meses anteriores; o que ficou pendente aparece em `overdue`.
+  const { real: carry, overdue } = splitPaid(counted.filter((t) => monthOf(t.date) < month), ob)
 
-  return { income, expense, paidExpense, pendingExpense, receivedIncome, planned, projected, current, carry, result: income - expense }
+  return { income, expense, paidExpense, pendingExpense, receivedIncome, planned, projected, current, carry, overdue, result: income - expense }
 }
 
 // Mesmas regras de summarize, mas sobre um intervalo de datas [from, to] (inclusivo, YYYY-MM-DD).
@@ -66,8 +74,8 @@ export function summarizeRange(allRows, settings, from, to) {
   const receivedIncome = sum(inRange, (t) => t.type === 'income' && t.status === 'paid')
   const planned = sum(inRange, (t) => t.type === 'expense' && t.planned)
 
-  const start = ob + counted.filter((t) => t.date < from).reduce((s, t) => s + signed(t), 0)
-  const projectedEnd = start + income - expense
+  const { real: start, overdue } = splitPaid(counted.filter((t) => t.date < from), ob)
+  const projectedEnd = start + overdue + income - expense
 
-  return { income, expense, paidExpense, pendingExpense, receivedIncome, planned, start, projectedEnd, gap: projectedEnd, result: income - expense }
+  return { income, expense, paidExpense, pendingExpense, receivedIncome, planned, start, overdue, projectedEnd, gap: projectedEnd, result: income - expense }
 }

@@ -3,7 +3,7 @@ import { Wallet, Pencil, Trash2, Plus, Copy, Repeat, Search, Wand2, Check, Alert
 import { THEMES, useTheme } from './theme.js'
 import { supabase, configured } from './supabase.js'
 import { CATEGORIES, METHODS } from './constants.js'
-import { brl, monthOf, monthLabel, monthShort, nextMonth, fmtDay, summarize, summarizeRange } from './calc.js'
+import { brl, monthOf, monthLabel, monthShort, nextMonth, fmtDay, summarize, summarizeRange, todayBR as today } from './calc.js'
 import {
   buildInstallments, stripInstallmentSuffix, splitCents, recurrenceMonths, recurrenceRow,
   missingRecurring, monthAdd, dateInMonth, addMonths, addDays, dueSoon, openBillDue, withPlanned, repeatSet, editChanges, applyRepeat, dueLevel, planConversion, looseToInstallments, looseToRecurring, fixedFromRow, resizeInstallments, round2,
@@ -12,7 +12,6 @@ import { ConfirmDialog, Toast, MonthPicker, FixosPanel, ConvertModal, MakeFixedD
 import { MonthTabs } from './tabs.jsx'
 import { Planner } from './planner.jsx'
 
-const today = () => new Date().toISOString().slice(0, 10)
 // Aceita o formato brasileiro: "3.253,18", "3253,18", "3.500" (milhar) e "3253.18".
 const parseAmount = (v) => {
   let s = String(v).trim().replace(/[R$\s]/g, '')
@@ -704,12 +703,13 @@ function Main({ session }) {
             <>
               <section className="cards hero">
                 <Stat hero label={`Saldo previsto em ${fmtDay(range.to)}`} value={sum.projectedEnd} tone={sum.projectedEnd >= 0 ? 'pos' : 'neg'} strong
-                  sub="Saldo inicial + receitas − despesas até essa data" />
+                  sub={`Saldo no início${sum.overdue ? ' + pendências anteriores' : ''} + receitas − despesas do período`} />
                 <Stat hero label={sum.gap < 0 ? 'Falta para cobrir as despesas' : 'Sobra no período'} value={Math.abs(sum.gap)} tone={sum.gap < 0 ? 'neg' : 'pos'}
                   sub={sum.gap < 0 ? 'Precisa de mais saldo ou renda até essa data' : 'O saldo cobre tudo até essa data'} />
               </section>
               <section className="cards compact">
-                <Stat label="Saldo no início" value={sum.start} sub={`Em ${fmtDay(range.from)}`} />
+                <Stat label="Saldo no início" value={sum.start} sub="Só o que já foi pago/recebido" />
+                {sum.overdue !== 0 && <Stat label="Pendente antes do período" value={sum.overdue} tone={sum.overdue < 0 ? 'neg' : 'pos'} sub="Receitas − despesas ainda em aberto" />}
                 <Stat label="Receitas" value={sum.income} tone="pos" sub={`Recebido ${brl(sum.receivedIncome)}`} />
                 <Stat label="Despesas" value={sum.expense} tone="neg" sub={`Pago ${brl(sum.paidExpense)} · Falta ${brl(sum.pendingExpense)}`} />
                 <Stat label="Ainda a pagar" value={sum.pendingExpense} tone="neg" sub="Despesas pendentes no período" />
@@ -722,10 +722,11 @@ function Main({ session }) {
                 <Stat hero label="Resultado do mês" value={sum.result} tone={sum.result >= 0 ? 'pos' : 'neg'}
                   sub={sum.planned > 0 ? `Receitas − despesas · inclui ${brl(sum.planned)} planejado` : 'Receitas − despesas deste mês'} />
                 <Stat hero label="Saldo no fim do mês (previsto)" value={sum.projected} tone={sum.projected >= 0 ? 'pos' : 'neg'} strong
-                  sub="Saldo que veio + resultado do mês" />
+                  sub={`Saldo que veio${sum.overdue ? ' + pendências anteriores' : ''} + resultado do mês`} />
               </section>
               <section className="cards compact">
-                <Stat label="Saldo que veio" value={sum.carry} />
+                <Stat label="Saldo que veio" value={sum.carry} sub="Só o que já foi pago/recebido" />
+                {sum.overdue !== 0 && <Stat label="Pendente de meses anteriores" value={sum.overdue} tone={sum.overdue < 0 ? 'neg' : 'pos'} sub="Receitas − despesas ainda em aberto" />}
                 <Stat label="Receitas" value={sum.income} tone="pos" sub={`Recebido ${brl(sum.receivedIncome)}`} />
                 <Stat label="Despesas" value={sum.expense} tone="neg" sub={`Pago ${brl(sum.paidExpense)} · Falta ${brl(sum.pendingExpense)}`} />
                 <Stat label="Saldo real hoje" value={sum.current} sub="Só o que já foi pago/recebido" />
@@ -950,7 +951,7 @@ function Modal({ init, canRepeat, categories, methods, cards, onSave, onClose })
           <label>{n > 1 && f.amountMode === 'parcela' ? 'Valor da parcela (R$)' : 'Valor (R$)'}<input inputMode="decimal" value={f.amount} onChange={set('amount')} required /></label>
           <label>Data<input type="date" value={f.date} onChange={setDate} required /></label>
         </div>
-        {f.cardDue && <p className="hint">Compra em {fmtDay(f.buyDate)} no {f.method} → fatura vence em {fmtDay(f.date)}.</p>}
+        {f.cardDue && <p className="hint">Compra em {fmtDay(f.buyDate)} no {f.method}{card && ` (fecha dia ${card.closing_day}, vence dia ${card.due_day})`} → fatura vence em {fmtDay(f.date)}.</p>}
         <div className="row">
           <label>Categoria
             <select value={f.category} onChange={set('category')}>{withCurrent(categories, f.category).map((c) => <option key={c}>{c}</option>)}</select>

@@ -9,6 +9,7 @@
 import { GoogleGenAI } from '@google/genai'
 import { createClient } from '@supabase/supabase-js'
 import { buildPlannerContext } from '../src/planner-context.js'
+import { todayBR } from '../src/calc.js'
 import { withPlanned } from '../src/plan.js'
 
 const DAILY_LIMIT = 10
@@ -24,7 +25,6 @@ const models = () => {
 }
 // Chave inválida/sem permissão não melhora trocando de modelo.
 const isKeyError = (e) => e?.status === 401 || e?.status === 403
-const todayBR = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
 
 const SYSTEM = `Você é o Planejador Financeiro do app, um consultor de finanças pessoais que conversa em português do Brasil com o dono dos dados. Age como um bom consultor: direto, preciso e honesto.
 

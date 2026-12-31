@@ -266,6 +266,7 @@ describe('cartões e planejados automáticos', () => {
     expect(openBillDue(picpay, '2026-10-19')).toBe('2026-10-25')
     expect(openBillDue(picpay, '2026-10-20')).toBe('2026-11-25')
     expect(openBillDue(picpay, '2026-12-20')).toBe('2027-01-25')
+    expect(openBillDue(picpay, '2026-12-24')).toBe('2027-01-25')
     const nu = { closing_day: 4, due_day: 11 }
     expect(openBillDue(nu, '2026-12-04')).toBe('2026-12-11')
     expect(openBillDue(nu, '2026-12-05')).toBe('2027-01-11')
