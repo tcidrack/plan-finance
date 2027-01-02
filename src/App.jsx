@@ -6,7 +6,7 @@ import { CATEGORIES, METHODS } from './constants.js'
 import { brl, monthOf, monthLabel, monthShort, nextMonth, fmtDay, summarize, summarizeRange, todayBR as today } from './calc.js'
 import {
   buildInstallments, stripInstallmentSuffix, splitCents, recurrenceMonths, recurrenceRow,
-  missingRecurring, monthAdd, dateInMonth, addMonths, addDays, dueSoon, openBillDue, withPlanned, repeatSet, editChanges, applyRepeat, dueLevel, planConversion, looseToInstallments, looseToRecurring, fixedFromRow, resizeInstallments, round2,
+  missingRecurring, monthAdd, dateInMonth, addMonths, addDays, dueSoon, openBillDue, closeToDueDays, withPlanned, repeatSet, editChanges, applyRepeat, dueLevel, planConversion, looseToInstallments, looseToRecurring, fixedFromRow, resizeInstallments, round2,
 } from './plan.js'
 import { ConfirmDialog, Toast, MonthPicker, FixosPanel, ConvertModal, MakeFixedDialog, useEsc } from './dialogs.jsx'
 import { MonthTabs } from './tabs.jsx'
@@ -1109,6 +1109,15 @@ function billRule(c) {
   return `Compras até ${fmtDay(closeDate)} vencem em ${fmtDay(first)}; a partir de ${fmtDay(addDays(closeDate, 1))}, em ${fmtDay(addMonths(first, 1))}.`
 }
 
+// Aviso quando o intervalo entre fechamento e vencimento foge do comum (normalmente 5 a 10 dias).
+function CardWarning({ c }) {
+  const closing_day = Number(c.closing_day), due_day = Number(c.due_day)
+  if (!billRule(c)) return null
+  const days = closeToDueDays({ closing_day, due_day })
+  if (days <= 15) return null
+  return <p className="hint neg">São cerca de {days} dias entre o fechamento e o vencimento. Confira na fatura se os dias estão certos.</p>
+}
+
 // Cartões: fechamento/vencimento usados no "planejado" automático e pelo Planejador.
 function CardList({ methods, cards, onSave, onAdd, onRemove }) {
   const [edit, setEdit] = useState({}) // method → campos em edição
@@ -1155,6 +1164,7 @@ function CardList({ methods, cards, onSave, onAdd, onRemove }) {
                     <button className="btn sm primary" disabled={!dirty}>{dirty ? 'Salvar' : <><Check size={14} /> Salvo</>}</button>
                   </form>
                   <p className="hint">{billRule(v)}</p>
+                  <CardWarning c={v} />
                 </li>
               )
             })}
@@ -1170,7 +1180,7 @@ function CardList({ methods, cards, onSave, onAdd, onRemove }) {
             <label className="inline">Limite (opcional)<input inputMode="decimal" value={novo.credit_limit} onChange={setN('credit_limit')} /></label>
             <button className="btn"><Plus size={16} /> Adicionar</button>
           </form>
-          {novo.method && <p className="hint">{billRule(novo)}</p>}
+          {novo.method && <><p className="hint">{billRule(novo)}</p><CardWarning c={novo} /></>}
         </>
       )}
     </section>

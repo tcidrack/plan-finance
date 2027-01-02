@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   splitCents, addMonths, monthAdd, monthRange, buildInstallments, parseInstallment, stripInstallmentSuffix,
   missingRecurring, recurrenceMonths, dueSoon, planConversion, looseToInstallments, looseToRecurring,
-  fixedFromRow, visibleMonths, resizeInstallments, dueLevel, openBillDue, withPlanned, sameLater, repeatSet, editChanges, applyRepeat,
+  fixedFromRow, visibleMonths, resizeInstallments, dueLevel, openBillDue, closeToDueDays, withPlanned, sameLater, repeatSet, editChanges, applyRepeat,
 } from './plan.js'
 import { linkInstallments } from './plan.js'
 import { SAMPLE } from './fixtures.test-data.js'
@@ -275,6 +275,18 @@ describe('cartões e planejados automáticos', () => {
   it('openBillDue: vencimento depois do fechamento no mesmo mês e dia 31', () => {
     expect(openBillDue({ closing_day: 5, due_day: 15 }, '2026-10-01')).toBe('2026-10-15')
     expect(openBillDue({ closing_day: 25, due_day: 31 }, '2027-01-28')).toBe('2027-02-28')
+  })
+
+  it('openBillDue segue os dias cadastrados no cartão', () => {
+    expect(openBillDue({ closing_day: 19, due_day: 25 }, '2026-12-31')).toBe('2027-01-25')
+    expect(openBillDue({ closing_day: 18, due_day: 6 }, '2026-12-31')).toBe('2027-02-06')
+  })
+  it('closeToDueDays: dias entre fechamento e vencimento', () => {
+    const days = (closing_day, due_day) => closeToDueDays({ closing_day, due_day })
+    expect(days(18, 6)).toBe(18)
+    expect(days(19, 25)).toBe(6)
+    expect(days(26, 3)).toBe(7)
+    expect(days(14, 22)).toBe(8)
   })
 
   it('compra que só vence depois da fatura aberta vira planejada', () => {

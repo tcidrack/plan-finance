@@ -146,6 +146,10 @@ export function openBillDue(card, today) {
   return dateInMonth(dueMonth, card.due_day)
 }
 
+// Dias (aproximados, mês de 30) entre o fechamento e o vencimento. Serve para avisar de cadastro suspeito.
+export const closeToDueDays = ({ closing_day, due_day }) =>
+  due_day > closing_day ? due_day - closing_day : due_day + 30 - closing_day
+
 // Acrescenta `planned` (efetivo), `planned_auto` (o que o app decidiu) e `planned_set`
 // (escolha do usuário: true/false, ou null = o app decide). Lançamentos no cartão cuja
 // 1ª linha do grupo vence depois da fatura aberta ainda não aconteceram → planejados.
